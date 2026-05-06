@@ -1,36 +1,99 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Resume ATS
+
+Next.js resume tailoring tool that stores reference resumes, accepts target job descriptions, asks an LLM for constrained paragraph replacements, and exports a tailored resume as Word or PDF. The system is designed to preserve factual accuracy and reduce layout drift by editing paragraph text instead of regenerating an entire resume from scratch.
+
+## Features
+
+- Upload `.docx` or `.pdf` reference resumes.
+- Extract paragraph snapshots and allowed resume lexicon.
+- Tailor paragraph text for a job description with OpenAI or Groq.
+- Validate replacement length and unknown proper-noun phrases.
+- Store source and generated documents locally or in Supabase Storage.
+- Preview tailored output in the browser.
+- Download tailored resumes as `.docx` or generated `.pdf`.
+- Includes unit tests for document policies, PDF text splitting, LLM provider ordering, and error handling.
+
+## Tech Stack
+
+- Next.js 16, React 19, TypeScript
+- Drizzle ORM with PostgreSQL
+- OpenAI SDK, Groq-compatible fallback
+- Supabase Storage optional, local filesystem fallback
+- docx, mammoth, pdf-parse, pdfkit
+- Vitest
+
+## Repository Structure
+
+```text
+src/app/                         App routes and API endpoints
+src/app/api/reference/           Reference resume upload/list API
+src/app/api/tailor/              Tailoring, preview, and download API
+src/lib/docx/                    Word parsing, XML editing, and output helpers
+src/lib/pdf/                     PDF extraction and generated PDF helpers
+src/lib/llm/                     Provider selection and tailoring prompts
+src/lib/storage.ts               Supabase or local file storage
+src/db/                          Drizzle database schema and client
+supabase/migrations/             SQL migrations
+scripts/apply-migrations.mjs     Local migration runner
+```
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+npm install
+cp .env.example .env.local
+npm run db:apply-schema
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Required:
 
-## Learn More
+```env
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres
+```
 
-To learn more about Next.js, take a look at the following resources:
+At least one LLM provider is required:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```env
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+GROQ_API_KEY=
+GROQ_MODEL=llama-3.3-70b-versatile
 
-## Deploy on Vercel
+LLM_PROVIDER=auto
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Optional Supabase Storage:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```env
+NEXT_PUBLIC_SUPABASE_URL=
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_STORAGE_BUCKET=resumes
+```
+
+Without Supabase Storage, uploaded/generated files are stored under `./data/uploads`, which is ignored by git.
+
+## Useful Commands
+
+```bash
+npm run dev              # start local development
+npm run build            # production build
+npm run lint             # lint source files
+npm run test             # run Vitest tests
+npm run db:generate      # generate Drizzle migrations
+npm run db:migrate       # run Drizzle migrations
+npm run db:apply-schema  # apply SQL files from supabase/migrations
+```
+
+## Maintenance Notes
+
+- Keep `.env.example` current when provider, storage, or database settings change.
+- Add tests for every new document transformation rule.
+- Keep LLM prompts strict: no invented employers, technologies, dates, degrees, or metrics.
+- Review generated files manually before trusting output in a real job application.
