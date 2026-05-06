@@ -91,6 +91,11 @@ npm run db:migrate       # run Drizzle migrations
 npm run db:apply-schema  # apply SQL files from supabase/migrations
 ```
 
+## Engineering Notes
+
+- [Architecture](docs/architecture.md) describes the resume generation pipeline, data boundaries, and trust controls.
+- [Engineering Decisions](docs/engineering-decisions.md) explains the product and technical tradeoffs behind constrained LLM editing, validation, provider fallback, and audit logging.
+
 ## Maintenance Notes
 
 - Keep `.env.example` current when provider, storage, or database settings change.

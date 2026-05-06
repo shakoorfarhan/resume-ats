@@ -24,7 +24,19 @@ export const tailoringRecords = pgTable("tailoring_record", {
     .notNull()
     .references(() => referenceResumes.id, { onDelete: "cascade" }),
   jobDescription: text("job_description").notNull(),
+  jobDescriptionSha256: text("job_description_sha256").notNull(),
+  llmProvider: text("llm_provider").notNull(),
+  llmModel: text("llm_model").notNull(),
   outputStoragePath: text("output_storage_path").notNull(),
+  documentMetrics: jsonb("document_metrics")
+    .$type<{
+      before: { charCount: number; paragraphCount: number };
+      after: { charCount: number; paragraphCount: number };
+    }>()
+    .notNull(),
+  reviewFlags: jsonb("review_flags")
+    .$type<{ unknownProperNouns: string[] }>()
+    .notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
