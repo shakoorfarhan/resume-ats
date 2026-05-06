@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb, referenceResumes, tailoringRecords } from "@/db";
+import { buildTailoringAuditMetadata } from "@/lib/audit";
 import { buildDocxFromParagraphTexts } from "@/lib/docx/build-document";
 import {
   docxPlainTextStats,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/docx/replacement-policy";
 import { findUnknownProperNounPhrases } from "@/lib/lexicon";
 import { httpErrorFromOpenAi } from "@/lib/llm/openai-errors";
-import { requestParagraphReplacements } from "@/lib/llm/tailor";
+import { requestParagraphReplacementResult } from "@/lib/llm/tailor";
 import { extractParagraphSnapshotsFromPdf } from "@/lib/pdf/paragraphs";
 import { readObject, saveObject } from "@/lib/storage";
 
@@ -60,14 +61,17 @@ export async function POST(req: Request) {
     const originalPlain = paragraphs.map((p) => p.text).join("\n");
     const allowedTech = ref.allowedLexicon ?? [];
 
-    const replacements = await requestParagraphReplacements({
+    const replacementResult = await requestParagraphReplacementResult({
       jobDescription,
       paragraphs,
       allowedTech,
       originalPlainText: originalPlain,
     });
 
-    const checked = normalizeAndValidateReplacements(paragraphs, replacements);
+    const checked = normalizeAndValidateReplacements(
+      paragraphs,
+      replacementResult.replacements,
+    );
     if (!checked.ok) {
       return NextResponse.json({ error: checked.error }, { status: 422 });
     }
@@ -117,20 +121,35 @@ export async function POST(req: Request) {
     const recordId = crypto.randomUUID();
     const outputPath = `${referenceId}/tailored-${recordId}.docx`;
     await saveObject(outputPath, tailored);
+    const audit = buildTailoringAuditMetadata({
+      jobDescription,
+      before,
+      after,
+      unknownProperNouns: unknown,
+    });
 
     await db.insert(tailoringRecords).values({
       id: recordId,
       referenceId,
       jobDescription,
+      jobDescriptionSha256: audit.jobDescriptionSha256,
+      llmProvider: replacementResult.providerLabel,
+      llmModel: replacementResult.model,
       outputStoragePath: outputPath,
+      documentMetrics: audit.documentMetrics,
+      reviewFlags: audit.reviewFlags,
     });
 
     return NextResponse.json({
       id: recordId,
       referenceId,
       outputPath,
-      metrics: { before, after },
-      reviewFlags: { unknownProperNouns: unknown },
+      llm: {
+        provider: replacementResult.providerLabel,
+        model: replacementResult.model,
+      },
+      metrics: audit.documentMetrics,
+      reviewFlags: audit.reviewFlags,
     });
   } catch (err) {
     const mapped = httpErrorFromOpenAi(err);
@@ -146,7 +165,12 @@ export async function GET() {
         id: tailoringRecords.id,
         referenceId: tailoringRecords.referenceId,
         jobDescription: tailoringRecords.jobDescription,
+        jobDescriptionSha256: tailoringRecords.jobDescriptionSha256,
+        llmProvider: tailoringRecords.llmProvider,
+        llmModel: tailoringRecords.llmModel,
         outputStoragePath: tailoringRecords.outputStoragePath,
+        documentMetrics: tailoringRecords.documentMetrics,
+        reviewFlags: tailoringRecords.reviewFlags,
         createdAt: tailoringRecords.createdAt,
         referenceName: referenceResumes.name,
       })

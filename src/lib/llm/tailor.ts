@@ -18,6 +18,12 @@ type TailorRequestCore = {
   originalPlainText: string;
 };
 
+export type ParagraphReplacementResult = {
+  replacements: Record<number, string>;
+  providerLabel: "openai" | "groq";
+  model: string;
+};
+
 const SYSTEM_PROMPT = `You tailor resume paragraph text for a target job while preserving factual truth.
 Rules:
 - Output JSON only with shape {"replacements":{"<paragraphIndex>":"<new text>"}}
@@ -92,9 +98,24 @@ export async function requestParagraphReplacements(input: {
   originalPlainText: string;
   client?: OpenAI;
 }): Promise<Record<number, string>> {
+  const result = await requestParagraphReplacementResult(input);
+  return result.replacements;
+}
+
+export async function requestParagraphReplacementResult(input: {
+  jobDescription: string;
+  paragraphs: ParagraphSnapshot[];
+  allowedTech: string[];
+  originalPlainText: string;
+  client?: OpenAI;
+}): Promise<ParagraphReplacementResult> {
   if (input.client) {
     const model = process.env.OPENAI_MODEL ?? "gpt-4o-mini";
-    return chatParagraphReplacements(input.client, model, input);
+    return {
+      replacements: await chatParagraphReplacements(input.client, model, input),
+      providerLabel: "openai",
+      model,
+    };
   }
 
   const attempts = buildTailorLlmAttempts();
@@ -109,7 +130,15 @@ export async function requestParagraphReplacements(input: {
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i]!;
     try {
-      return await chatParagraphReplacements(attempt.client, attempt.model, input);
+      return {
+        replacements: await chatParagraphReplacements(
+          attempt.client,
+          attempt.model,
+          input,
+        ),
+        providerLabel: attempt.providerLabel,
+        model: attempt.model,
+      };
     } catch (e) {
       lastError = e;
       const last = i === attempts.length - 1;
